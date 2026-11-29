@@ -2,8 +2,10 @@
 
 Each slot shows one method and can switch between the snapshots of one run.
 All slots play the same game seed, taken from the fixed evaluation seeds, so
-what is on screen matches the evaluation numbers. No pygame here; the window
-and key handling live in the CLI.
+what is on screen matches the evaluation numbers. In ranked mode each slot
+instead plays its own evaluation games, best score first (a highlight reel,
+not a fair comparison). No pygame here; the window and key handling live in
+the CLI.
 """
 
 import json
@@ -14,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from snake_ai.core import GameConfig, GameState, ObservationEncoder, SnakeGame
+from snake_ai.evaluation import play_episode
 from snake_ai.policies import Policy
 from snake_ai.runs import SnapshotMeta
 
@@ -61,6 +64,21 @@ def latest_run(root: Path, method: str, game_config: GameConfig) -> list[Snapsho
     return []
 
 
+def best_run(root: Path, method: str, game_config: GameConfig) -> list[SnapshotEntry]:
+    """Snapshots of the run holding the method's highest evaluation mean; may be empty.
+
+    Falls back to the newest compatible run when no snapshot has an evaluation.
+    """
+    best: tuple[float, list[SnapshotEntry]] | None = None
+    # Oldest first, so ties go to the newer run.
+    for run in sorted((root / method).glob("*/")):
+        entries = load_run(run, game_config)
+        scores = [entry.mean_score for entry in entries if entry.mean_score is not None]
+        if scores and (best is None or max(scores) >= best[0]):
+            best = max(scores), entries
+    return best[1] if best is not None else latest_run(root, method, game_config)
+
+
 def start_index(entries: Sequence[SnapshotEntry], start: StartAt) -> int:
     if start == "first" or not entries:
         return 0
@@ -104,6 +122,11 @@ class DemoSlot:
         self._game = SnakeGame(game_config)
         self._policies: dict[Path, tuple[Policy, ObservationEncoder]] = {}
         self._seed = 0
+        # Ranked mode: evaluation seeds, current rank and per-snapshot rankings
+        # as (game number, score), best first.
+        self._ranked_seeds: tuple[int, ...] = ()
+        self._rank = 0
+        self._rankings: dict[Path, tuple[tuple[int, int], ...]] = {}
         self._game.reset(self._seed)
 
     @property
@@ -123,12 +146,41 @@ class DemoSlot:
         self._seed = seed
         self._game.reset(seed)
 
+    def play_ranked(self, seeds: Sequence[int], rank: int) -> None:
+        """Play this snapshot's ``rank``-th best game (0 = best) among ``seeds``."""
+        self._ranked_seeds = tuple(seeds)
+        self._rank = rank
+        ranking = self.ranking()
+        if ranking:
+            game, _ = ranking[rank % len(ranking)]
+            self.restart(self._ranked_seeds[game - 1])
+
+    def ranking(self) -> tuple[tuple[int, int], ...]:
+        """(game number, score) of the current snapshot on the ranked seeds, best first."""
+        entry = self.entry
+        if entry is None or not self._ranked_seeds:
+            return ()
+        if entry.path not in self._rankings:
+            policy, encoder = self._policy(entry)
+            game = SnakeGame(self._config)
+            scores = [
+                play_episode(policy, game, encoder, seed, self._max_steps).score
+                for seed in self._ranked_seeds
+            ]
+            # Ties keep the evaluation order.
+            order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+            self._rankings[entry.path] = tuple((i + 1, scores[i]) for i in order)
+        return self._rankings[entry.path]
+
     def select(self, delta: int) -> None:
         """Move to an earlier or later snapshot and replay the current game."""
         index = min(max(self._index + delta, 0), max(len(self._entries) - 1, 0))
         if index != self._index:
             self._index = index
-            self.restart(self._seed)
+            if self._ranked_seeds:
+                self.play_ranked(self._ranked_seeds, self._rank)
+            else:
+                self.restart(self._seed)
 
     def step(self) -> None:
         entry = self.entry
@@ -141,7 +193,12 @@ class DemoSlot:
         entry = self.entry
         if entry is None:
             return self.method.upper()
-        return f"{self.method.upper()}  {format_progress(entry.meta)}"
+        title = f"{self.method.upper()}  {format_progress(entry.meta)}"
+        ranking = self.ranking()
+        if ranking:
+            game, _ = ranking[self._rank % len(ranking)]
+            title += f"  game {game}/{len(ranking)}"
+        return title
 
     def subtitle(self) -> str:
         entry = self.entry
@@ -166,11 +223,15 @@ class DemoSlot:
 class Demo:
     """All slots on the same game; the game index walks the evaluation seeds."""
 
-    def __init__(self, slots: Sequence[DemoSlot], seeds: Sequence[int], game: int = 0) -> None:
+    def __init__(
+        self, slots: Sequence[DemoSlot], seeds: Sequence[int], game: int = 0, ranked: bool = False
+    ) -> None:
         if not slots or not seeds:
             raise ValueError("demo needs at least one slot and one seed")
         self.slots = tuple(slots)
         self._seeds = tuple(seeds)
+        # Ranked: each slot plays its own games, best score first; the game index is the rank.
+        self._ranked = ranked
         self._game = game % len(self._seeds)
         self.selected = 0
         self.restart()
@@ -180,11 +241,16 @@ class Demo:
         return all(slot.done for slot in self.slots)
 
     def game_label(self) -> str:
+        if self._ranked:
+            return f"Best games: rank {self._game + 1}/{len(self._seeds)} per board"
         return f"Game {self._game + 1}/{len(self._seeds)}"
 
     def restart(self) -> None:
         for slot in self.slots:
-            slot.restart(self._seeds[self._game])
+            if self._ranked:
+                slot.play_ranked(self._seeds, self._game)
+            else:
+                slot.restart(self._seeds[self._game])
 
     def change_game(self, delta: int) -> None:
         self._game = (self._game + delta) % len(self._seeds)

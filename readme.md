@@ -54,9 +54,23 @@ leer und ist beschriftet.
 | Esc | beenden |
 
 Optionen: `--start first|last|best` (Startstand pro Feld; `best` = höchster
-Bewertungsmittelwert), `--run ppo=runs/ppo/<lauf>` (bestimmten Lauf nehmen,
+Bewertungsmittelwert, gesucht über alle passenden Läufe des Verfahrens, nicht nur
+den neuesten), `--best-games` (siehe unten), `--run ppo=runs/ppo/<lauf>` (bestimmten Lauf nehmen,
 wiederholbar), `--methods neat,ppo` (Auswahl und Reihenfolge), `--game 3`,
 `--fps`, `--cell-size`.
+
+**Bestenliste statt fairer Vergleich:** Mit
+
+```bash
+uv run snake-ai demo --start best --best-games
+```
+
+spielt jedes Verfahren seinen besten Stand (über alle Läufe) und davon sein
+**bestes** der 20 Bewertungsspiele; N/P gehen zum zweit-, drittbesten usw.
+Jedes Feld spielt dabei ein eigenes Spiel (Titel: „game 7/20“), deshalb ist das
+eine Highlight-Rolle, kein Vergleich auf gleichen Spielen. Beim Start und nach
+einem Snapshot-Wechsel werden die 20 Spiele einmal im Hintergrund durchgespielt,
+um die Reihenfolge zu bestimmen.
 
 `train` läuft ohne Fenster. Jeder Lauf legt unter
 `runs/<verfahren>/<zeit>_<id>/` ab:

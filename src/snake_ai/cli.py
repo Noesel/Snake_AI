@@ -73,7 +73,13 @@ def _parser() -> argparse.ArgumentParser:
         "--start",
         choices=("first", "last", "best"),
         default="last",
-        help="initial snapshot per board; best = highest evaluation mean score",
+        help="initial snapshot per board; best = highest evaluation mean score, "
+        "searched across all runs of a method unless --run is given",
+    )
+    demo.add_argument(
+        "--best-games",
+        action="store_true",
+        help="each board plays its own evaluation games, best score first (N/P: next rank)",
     )
     demo.add_argument("--game", type=int, default=1, help="evaluation game to start with (1-based)")
     demo.add_argument("--fps", type=int, default=10)
@@ -177,7 +183,7 @@ def _demo(args: argparse.Namespace) -> None:
     """Interactive side-by-side demo; see ``DEMO_HELP`` for the keys."""
     import pygame
 
-    from snake_ai.demo import Demo, DemoSlot, latest_run, load_run, start_index
+    from snake_ai.demo import Demo, DemoSlot, best_run, latest_run, load_run, start_index
     from snake_ai.render.pygame_view import GameWindow, Panel
 
     game_config = GameConfig.load(args.game_config)
@@ -195,6 +201,8 @@ def _demo(args: argparse.Namespace) -> None:
     for method in methods:
         if method in overrides:
             entries = load_run(overrides[method], game_config)
+        elif args.start == "best":
+            entries = best_run(args.runs, method, game_config)
         else:
             entries = latest_run(args.runs, method, game_config)
         if not entries:
@@ -203,7 +211,7 @@ def _demo(args: argparse.Namespace) -> None:
             logger.info("%s: %s (%d snapshots)", method, entries[0].meta.run, len(entries))
         index = start_index(entries, args.start)
         slots.append(DemoSlot(method, entries, load, game_config, evaluation.max_steps, index))
-    demo = Demo(slots, evaluation.game_seeds(), game=args.game - 1)
+    demo = Demo(slots, evaluation.game_seeds(), game=args.game - 1, ranked=args.best_games)
 
     fps, paused, finished_frames = max(args.fps, 1), False, 0
     keys = {

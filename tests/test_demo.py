@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from snake_ai.core import Action, GameConfig, Observation
-from snake_ai.demo import DemoSlot, SnapshotEntry, best_run
+from snake_ai.demo import DemoSlot, SnapshotEntry, best_run, find_run_collections
 from snake_ai.runs import SnapshotMeta
 
 
@@ -60,3 +60,25 @@ def test_best_run_prefers_highest_mean_over_newest(tmp_path: Path) -> None:
     entries = best_run(tmp_path, "test", GameConfig())
 
     assert [entry.meta.run for entry in entries] == ["20261101T000000Z_old"]
+
+
+def _write_budget(root: Path, method: str, name: str, train: dict[str, int]) -> None:
+    run = root / method / name
+    (run / "snapshots" / "s0").mkdir(parents=True)
+    (run / "config.json").write_text(json.dumps({"method": method, "train": train}))
+
+
+def test_run_collections_are_named_by_training_budget(tmp_path: Path) -> None:
+    _write_budget(tmp_path / "runs", "ppo", "a", {"total_timesteps": 3_000_000})
+    _write_budget(tmp_path / "runs", "neat", "b", {"generations": 300})
+    long = tmp_path / "experiments" / "long" / "runs"
+    _write_budget(long, "a2c", "c", {"total_timesteps": 10_000_000})
+    # A failed start without snapshots does not count.
+    (long / "neat" / "d").mkdir(parents=True)
+
+    collections = find_run_collections(tmp_path)
+
+    assert [(c.root, c.label, c.runs) for c in collections] == [
+        (tmp_path / "runs", "3M steps / 300 generations", 2),
+        (long, "10M steps", 1),
+    ]

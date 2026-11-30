@@ -3,6 +3,7 @@
 import argparse
 import importlib
 import logging
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -56,7 +57,12 @@ def _parser() -> argparse.ArgumentParser:
     watch.set_defaults(handler=_watch)
 
     demo = commands.add_parser("demo", help="show all methods side by side on the same games")
-    demo.add_argument("--runs", type=Path, default=Path("runs"))
+    demo.add_argument(
+        "--runs",
+        type=Path,
+        help="run directory; if omitted and several exist (runs/, experiments/*/runs/), "
+        "choose one interactively by training budget",
+    )
     demo.add_argument(
         "--methods",
         default=",".join(DEMO_METHODS),
@@ -193,6 +199,7 @@ def _demo(args: argparse.Namespace) -> None:
     if unknown or not methods:
         raise SystemExit(f"unknown methods: {', '.join(sorted(unknown)) or '(none)'}")
     overrides = _run_overrides(args.run)
+    runs_root = args.runs or _choose_runs(Path())
 
     def load(path: Path) -> tuple[Policy, SnapshotMeta]:
         return _load_policy(path, game_config)
@@ -202,9 +209,9 @@ def _demo(args: argparse.Namespace) -> None:
         if method in overrides:
             entries = load_run(overrides[method], game_config)
         elif args.start == "best":
-            entries = best_run(args.runs, method, game_config)
+            entries = best_run(runs_root, method, game_config)
         else:
-            entries = latest_run(args.runs, method, game_config)
+            entries = latest_run(runs_root, method, game_config)
         if not entries:
             logger.warning("%s: no compatible snapshot found", method)
         else:
@@ -256,6 +263,33 @@ def _demo(args: argparse.Namespace) -> None:
             ]
             status = f"{demo.game_label()}  {fps} fps{'  PAUSED' if paused else ''}"
             window.show(panels, fps, f"{status}   |   {DEMO_HELP}")
+
+
+def _choose_runs(base: Path) -> Path:
+    """Ask which run directory the demo uses; ``runs/`` when there is nothing to choose."""
+    from snake_ai.demo import find_run_collections
+
+    default = base / "runs"
+    collections = find_run_collections(base)
+    if len(collections) < 2 or not sys.stdin.isatty():
+        return collections[0].root if len(collections) == 1 else default
+    default_index = next((i for i, c in enumerate(collections) if c.root == default), 0)
+    width = max(len(c.label) for c in collections)
+    print("Which runs should the demo show?")
+    for number, collection in enumerate(collections, 1):
+        print(
+            f"  {number}) {collection.label:<{width}}  ({collection.runs} runs, {collection.root})"
+        )
+    while True:
+        try:
+            answer = input(f"Choice [{default_index + 1}]: ").strip()
+        except EOFError, KeyboardInterrupt:
+            raise SystemExit(1) from None
+        if not answer:
+            return collections[default_index].root
+        if answer.isdigit() and 1 <= int(answer) <= len(collections):
+            return collections[int(answer) - 1].root
+        print(f"Please enter a number from 1 to {len(collections)}.")
 
 
 def _run_overrides(values: Sequence[str]) -> dict[str, Path]:

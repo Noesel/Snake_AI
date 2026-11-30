@@ -79,6 +79,53 @@ def best_run(root: Path, method: str, game_config: GameConfig) -> list[SnapshotE
     return best[1] if best is not None else latest_run(root, method, game_config)
 
 
+@dataclass(frozen=True, slots=True)
+class RunCollection:
+    """A directory of runs (``<root>/<method>/<run>``), named by its training budgets."""
+
+    root: Path
+    budgets: tuple[str, ...]
+    runs: int
+
+    @property
+    def label(self) -> str:
+        return " / ".join(self.budgets) or "unknown budget"
+
+
+def find_run_collections(base: Path) -> list[RunCollection]:
+    """``runs/`` and ``experiments/*/runs/`` below ``base`` that hold trained runs."""
+    candidates = [base / "runs", *sorted(base.glob("experiments/*/runs"))]
+    collections = []
+    for root in candidates:
+        # Runs without snapshots (e.g. a failed start) cannot be shown.
+        runs = [run for run in sorted(root.glob("*/*/")) if any(run.glob("snapshots/*/"))]
+        if runs:
+            budgets = {_budget(run) for run in runs} - {None}
+            ordered = sorted(budgets, key=lambda b: (b[1] != "steps", b[0]))
+            labels = tuple(_format_budget(*budget) for budget in ordered)
+            collections.append(RunCollection(root, labels, len(runs)))
+    return collections
+
+
+def _budget(run: Path) -> tuple[int, str] | None:
+    """Planned training budget from the run's stored config."""
+    try:
+        train = json.loads((run / "config.json").read_text()).get("train", {})
+    except OSError, json.JSONDecodeError:
+        return None
+    if "total_timesteps" in train:
+        return int(train["total_timesteps"]), "steps"
+    if "generations" in train:
+        return int(train["generations"]), "generations"
+    return None
+
+
+def _format_budget(amount: int, unit: str) -> str:
+    if amount >= 1_000_000 and amount % 100_000 == 0:
+        return f"{amount / 1_000_000:g}M {unit}"
+    return f"{amount} {unit}"
+
+
 def start_index(entries: Sequence[SnapshotEntry], start: StartAt) -> int:
     if start == "first" or not entries:
         return 0

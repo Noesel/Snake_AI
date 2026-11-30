@@ -38,6 +38,20 @@ spielen dasselbe Spiel; die Spiele sind die festen Bewertungsspiele aus
 `configs/evaluation.toml`, damit das Bild zu den Bewertungszahlen passt. Sind
 alle Felder fertig, geht es nach zwei Sekunden mit dem nächsten Spiel weiter.
 
+**Auswahl der Läufe:** Ohne `--runs` sucht `demo` nach `runs/` und
+`experiments/*/runs/`. Gibt es mehrere, fragt es im Terminal, welche gezeigt
+werden sollen, benannt nach dem Trainingsbudget aus der `config.json` der Läufe:
+
+```text
+Which runs should the demo show?
+  1) 3M steps / 300 generations    (10 runs, runs)
+  2) 10M steps / 1000 generations  (15 runs, experiments/long-comparison/runs)
+Choice [1]:
+```
+
+Enter nimmt `runs/`. Mit `--runs <ordner>` oder ohne interaktives Terminal
+wird nicht gefragt (Standard dann `runs/`).
+
 Pro Verfahren wird der neueste Lauf genommen, dessen Snapshots zur aktuellen
 Spielkonfiguration und Beobachtungsversion passen. Ältere oder inkompatible
 Läufe werden mit Hinweis übersprungen; fehlt ein Verfahren, bleibt sein Feld
@@ -53,7 +67,7 @@ leer und ist beschriftet.
 | +/− | Geschwindigkeit verdoppeln/halbieren |
 | Esc | beenden |
 
-Optionen: `--start first|last|best` (Startstand pro Feld; `best` = höchster
+Optionen: `--runs <ordner>` (Laufordner ohne Rückfrage), `--start first|last|best` (Startstand pro Feld; `best` = höchster
 Bewertungsmittelwert, gesucht über alle passenden Läufe des Verfahrens, nicht nur
 den neuesten), `--best-games` (siehe unten), `--run ppo=runs/ppo/<lauf>` (bestimmten Lauf nehmen,
 wiederholbar), `--methods neat,ppo` (Auswahl und Reihenfolge), `--game 3`,

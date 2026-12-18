@@ -1,5 +1,6 @@
 """A2C and PPO through Stable-Baselines3 on the Gymnasium adapter."""
 
+import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -29,6 +30,7 @@ class Sb3Settings:
     n_envs: int = 8
     seed: int = 0
     snapshot_every: int = 50_000
+    evaluation_every: int = 10_000
     torch_threads: int = 4
     device: str = "cpu"
     hyperparameters: dict[str, Any] = field(default_factory=dict)
@@ -37,7 +39,13 @@ class Sb3Settings:
     def __post_init__(self) -> None:
         if self.algorithm not in ALGORITHMS:
             raise ValueError(f"algorithm must be one of {sorted(ALGORITHMS)}")
-        for name in ("total_timesteps", "n_envs", "snapshot_every", "torch_threads"):
+        for name in (
+            "total_timesteps",
+            "n_envs",
+            "snapshot_every",
+            "evaluation_every",
+            "torch_threads",
+        ):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be positive")
 
@@ -97,35 +105,61 @@ class Sb3Trainer:
             **settings.hyperparameters,
         )
 
-        def snapshot(progress: int) -> None:
+        def snapshot(progress: int, save: bool = True) -> None:
             episodes = list(model.ep_info_buffer or [])
             recorder.record(
                 progress,
                 Sb3Policy(model),
-                lambda directory: model.save(directory / MODEL_FILE),
+                (lambda directory: model.save(directory / MODEL_FILE)) if save else None,
                 train_episode_reward=_mean(info["r"] for info in episodes),
                 train_episode_length=_mean(info["l"] for info in episodes),
             )
 
-        callback = _SnapshotCallback(snapshot, settings.snapshot_every)
-        snapshot(0)
-        model.learn(settings.total_timesteps, callback=callback)
+        with (self._run.path / "training.jsonl").open("w", encoding="utf-8") as training_log:
+            callback = _SnapshotCallback(
+                snapshot, settings.snapshot_every, settings.evaluation_every, training_log
+            )
+            snapshot(0)
+            model.learn(settings.total_timesteps, callback=callback)
         if model.num_timesteps != callback.last_snapshot:
             snapshot(model.num_timesteps)
         env.close()
 
 
 class _SnapshotCallback(BaseCallback):
-    def __init__(self, snapshot: Callable[[int], None], every: int) -> None:
+    def __init__(
+        self,
+        snapshot: Callable[[int, bool], None],
+        every: int,
+        evaluation_every: int,
+        training_log: Any,
+    ) -> None:
         super().__init__()
         self._snapshot = snapshot
+        self._training_log = training_log
         self._every = every
+        self._evaluation_every = evaluation_every
         self.last_snapshot = 0
+        self.last_evaluation = 0
 
     def _on_step(self) -> bool:
-        if self.num_timesteps - self.last_snapshot >= self._every:
-            self.last_snapshot = self.num_timesteps
-            self._snapshot(self.num_timesteps)
+        for info in self.locals.get("infos", []):
+            if "episode" in info:
+                record = {
+                    "progress": self.num_timesteps,
+                    "unit": UNIT,
+                    "score": info.get("score"),
+                    "steps": info.get("steps"),
+                    "end_reason": info.get("end_reason") or "truncated",
+                    "reward": info["episode"]["r"],
+                }
+                self._training_log.write(json.dumps(record) + "\n")
+        save = self.num_timesteps - self.last_snapshot >= self._every
+        if save or self.num_timesteps - self.last_evaluation >= self._evaluation_every:
+            self._snapshot(self.num_timesteps, save)
+            self.last_evaluation = self.num_timesteps
+            if save:
+                self.last_snapshot = self.num_timesteps
         return True
 
 

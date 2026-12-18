@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#f5f7fb" stroke="#f5f7fb"/>
+<text x="70" y="90" font-family="Arial, sans-serif" font-size="37" fill="#12243b" font-weight="bold">Policy-gradient actor: network architecture</text>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#7386a2"/></marker></defs>
+<rect x="70" y="300" width="290" height="220" rx="16" fill="#e8f0fb" stroke="#dce4ef"/>
+<text x="215" y="355" font-family="Arial, sans-serif" font-size="24" fill="#12243b" text-anchor="middle" font-weight="bold">Input</text>
+<text x="215" y="405" font-family="Arial, sans-serif" font-size="21" fill="#273b55" text-anchor="middle">110 features</text>
+<text x="215" y="465" font-family="Arial, sans-serif" font-size="18" fill="#526783" text-anchor="middle">0 parameters</text>
+<rect x="420" y="300" width="290" height="220" rx="16" fill="#eef0ff" stroke="#dce4ef"/>
+<text x="565" y="355" font-family="Arial, sans-serif" font-size="24" fill="#12243b" text-anchor="middle" font-weight="bold">Hidden layer 1</text>
+<text x="565" y="405" font-family="Arial, sans-serif" font-size="21" fill="#273b55" text-anchor="middle">64 neurons</text>
+<text x="565" y="465" font-family="Arial, sans-serif" font-size="18" fill="#526783" text-anchor="middle">7,104 parameters</text>
+<rect x="770" y="300" width="290" height="220" rx="16" fill="#eef0ff" stroke="#dce4ef"/>
+<text x="915" y="355" font-family="Arial, sans-serif" font-size="24" fill="#12243b" text-anchor="middle" font-weight="bold">Hidden layer 2</text>
+<text x="915" y="405" font-family="Arial, sans-serif" font-size="21" fill="#273b55" text-anchor="middle">64 neurons</text>
+<text x="915" y="465" font-family="Arial, sans-serif" font-size="18" fill="#526783" text-anchor="middle">4,160 parameters</text>
+<rect x="1120" y="300" width="290" height="220" rx="16" fill="#e8f6f1" stroke="#dce4ef"/>
+<text x="1265" y="355" font-family="Arial, sans-serif" font-size="24" fill="#12243b" text-anchor="middle" font-weight="bold">Output · linear</text>
+<text x="1265" y="405" font-family="Arial, sans-serif" font-size="21" fill="#273b55" text-anchor="middle">3 logits</text>
+<text x="1265" y="465" font-family="Arial, sans-serif" font-size="18" fill="#526783" text-anchor="middle">195 parameters</text>
+<line x1="367" y1="410" x2="413" y2="410" stroke="#7386a2" stroke-width="3" marker-end="url(#arrow)"/>
+<line x1="717" y1="410" x2="763" y2="410" stroke="#7386a2" stroke-width="3" marker-end="url(#arrow)"/>
+<line x1="1067" y1="410" x2="1113" y2="410" stroke="#7386a2" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="800" y="620" font-family="Arial, sans-serif" font-size="26" fill="#12243b" text-anchor="middle" font-weight="bold">11,459 trainable actor parameters</text>
+<text x="800" y="660" font-family="Arial, sans-serif" font-size="18" fill="#526783" text-anchor="middle">Each dense layer includes weights and biases.</text>
+<text x="800" y="810" font-family="Arial, sans-serif" font-size="20" fill="#526783" text-anchor="middle">Output logits correspond to left · straight · right</text>
+</svg>

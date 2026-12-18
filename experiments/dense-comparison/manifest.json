@@ -1,0 +1,82 @@
+[
+  {
+    "method": "a2c",
+    "variant": "ohne",
+    "path": "runs/a2c/20261120-172029_f515",
+    "games": 60499,
+    "evaluations": 302,
+    "test_mean": 9.9
+  },
+  {
+    "method": "a2c",
+    "variant": "mit",
+    "path": "runs/a2c/20261120-172529_d917",
+    "games": 17886,
+    "evaluations": 302,
+    "test_mean": 20.78
+  },
+  {
+    "method": "a3c",
+    "variant": "ohne",
+    "path": "runs/a3c/20261120-172529_168a",
+    "games": 62256,
+    "evaluations": 301,
+    "test_mean": 4.87
+  },
+  {
+    "method": "a3c",
+    "variant": "mit",
+    "path": "runs/a3c/20261120-172725_9d38",
+    "games": 25415,
+    "evaluations": 300,
+    "test_mean": 17.09
+  },
+  {
+    "method": "neat",
+    "variant": "ohne",
+    "path": "runs/neat/20261120-173550_a610",
+    "games": 384000,
+    "evaluations": 300,
+    "test_mean": 5.59
+  },
+  {
+    "method": "neat",
+    "variant": "mit",
+    "path": "runs/neat/20261120-173754_2c34",
+    "games": 384000,
+    "evaluations": 300,
+    "test_mean": 8.99
+  },
+  {
+    "method": "ppo",
+    "variant": "ohne",
+    "path": "runs/ppo/20261120-172529_afa2",
+    "games": 78491,
+    "evaluations": 302,
+    "test_mean": 7.55
+  },
+  {
+    "method": "ppo",
+    "variant": "mit",
+    "path": "runs/ppo/20261120-173013_2714",
+    "games": 17418,
+    "evaluations": 302,
+    "test_mean": 19.69
+  },
+  {
+    "method": "reinforce",
+    "variant": "ohne",
+    "path": "runs/reinforce/20261120-173034_6265",
+    "games": 61488,
+    "evaluations": 301,
+    "test_mean": 5.29
+  },
+  {
+    "method": "reinforce",
+    "variant": "mit",
+    "path": "runs/reinforce/20261120-173301_c952",
+    "games": 12640,
+    "evaluations": 301,
+    "test_mean": 16.44
+  }
+]

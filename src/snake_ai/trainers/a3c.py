@@ -10,6 +10,7 @@ is guarded by a lock so a snapshot never sees a half-applied update.
 
 import copy
 import ctypes
+import json
 import logging
 import time
 from dataclasses import asdict, dataclass
@@ -45,6 +46,7 @@ class A3cSettings:
     workers: int = 16
     seed: int = 0
     snapshot_every: int = 500_000
+    evaluation_every: int = 10_000
     learning_rate: float = 0.0005
     gamma: float = 0.99
     n_steps: int = 20
@@ -55,7 +57,7 @@ class A3cSettings:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "hidden_sizes", tuple(self.hidden_sizes))
-        for name in ("total_timesteps", "workers", "snapshot_every", "n_steps"):
+        for name in ("total_timesteps", "workers", "snapshot_every", "evaluation_every", "n_steps"):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be positive")
         if not 0 < self.gamma <= 1:
@@ -104,6 +106,7 @@ def _worker(
     architecture: Architecture,
     game_config: GameConfig,
     env_settings: EnvSettings,
+    run_path: Path,
 ) -> None:
     torch.set_num_threads(1)
     torch.manual_seed(settings.seed * 1_000 + rank)
@@ -116,6 +119,7 @@ def _worker(
     )
     observation, _ = env.reset(seed=settings.seed * 1_000 + rank)
     episode_reward, episode_length = 0.0, 0
+    training_log = (run_path / f"training-worker-{rank}.jsonl").open("w", encoding="utf-8")
 
     while shared.env_steps.value < settings.total_timesteps:
         local.load_state_dict(shared.network.state_dict())
@@ -125,7 +129,7 @@ def _worker(
             logits, value = local(torch.as_tensor(observation).unsqueeze(0))
             distribution = torch.distributions.Categorical(logits=logits)
             action = distribution.sample()
-            observation, reward, terminated, truncated, _ = env.step(int(action))
+            observation, reward, terminated, truncated, info = env.step(int(action))
             log_probs.append(distribution.log_prob(action))
             entropies.append(distribution.entropy())
             values.append(value)
@@ -164,13 +168,29 @@ def _worker(
             shared.updates.value += 1
             shared.env_steps.value += len(rewards)
             if episode_over:
+                record_progress = shared.env_steps.value
                 shared.episodes.value += 1
                 shared.reward_sum.value += episode_reward
                 shared.length_sum.value += episode_length
 
         if episode_over:
+            training_log.write(
+                json.dumps(
+                    {
+                        "progress": record_progress,
+                        "unit": UNIT,
+                        "score": info["score"],
+                        "steps": episode_length,
+                        "reward": episode_reward,
+                        "end_reason": info["end_reason"] or "truncated",
+                        "worker": rank,
+                    }
+                )
+                + "\n"
+            )
             observation, _ = env.reset()
             episode_reward, episode_length = 0.0, 0
+    training_log.close()
 
 
 class A3cTrainer:
@@ -183,6 +203,7 @@ class A3cTrainer:
         run: RunDirectory,
     ) -> None:
         self._settings = settings
+        self._run = run
         self._env_settings = env_settings
         self._game_config = game_config
         self._recorder = SnapshotRecorder(
@@ -229,7 +250,15 @@ class A3cTrainer:
         processes = [
             context.Process(
                 target=_worker,
-                args=(rank, shared, settings, architecture, self._game_config, self._env_settings),
+                args=(
+                    rank,
+                    shared,
+                    settings,
+                    architecture,
+                    self._game_config,
+                    self._env_settings,
+                    self._run.path,
+                ),
                 daemon=True,
             )
             for rank in range(settings.workers)
@@ -260,16 +289,26 @@ class A3cTrainer:
     ) -> None:
         every = self._settings.snapshot_every
         last_snapshot = 0
+        last_evaluation = 0
         while any(process.is_alive() for process in processes):
             if any(process.exitcode not in (None, 0) for process in processes):
                 return
             steps = shared.env_steps.value
-            if steps // every > last_snapshot // every and steps < self._settings.total_timesteps:
-                self._snapshot(shared, architecture, steps)
-                last_snapshot = steps
+            save = steps // every > last_snapshot // every
+            evaluate_now = (
+                steps // self._settings.evaluation_every
+                > last_evaluation // self._settings.evaluation_every
+            )
+            if (save or evaluate_now) and steps < self._settings.total_timesteps:
+                self._snapshot(shared, architecture, steps, save=save)
+                last_evaluation = steps
+                if save:
+                    last_snapshot = steps
             time.sleep(_POLL_SECONDS)
 
-    def _snapshot(self, shared: _Shared, architecture: Architecture, progress: int) -> None:
+    def _snapshot(
+        self, shared: _Shared, architecture: Architecture, progress: int, *, save: bool = True
+    ) -> None:
         with shared.lock:
             network = copy.deepcopy(shared.network)
             episodes = shared.episodes.value
@@ -285,7 +324,7 @@ class A3cTrainer:
         self._recorder.record(
             progress,
             TorchPolicy(network),
-            lambda directory: save_network(directory, network, architecture),
+            (lambda directory: save_network(directory, network, architecture)) if save else None,
             **metrics,
         )
 

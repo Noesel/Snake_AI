@@ -92,12 +92,28 @@ def _parser() -> argparse.ArgumentParser:
     demo.add_argument("--cell-size", type=int, default=32)
     demo.set_defaults(handler=_demo)
 
+    dashboard = commands.add_parser("dashboard", help="visualize saved training runs")
+    dashboard.add_argument(
+        "--root",
+        type=Path,
+        action="append",
+        help="directory to scan (repeatable; default: project directory)",
+    )
+    dashboard.add_argument("--port", type=int, default=8765)
+    dashboard.set_defaults(handler=_dashboard)
+
     play = commands.add_parser("play", help="play manually to check rules and rendering")
     play.add_argument("--seed", type=int, default=0)
     play.add_argument("--fps", type=int, default=6)
     play.add_argument("--cell-size", type=int, default=40)
     play.set_defaults(handler=_play)
     return parser
+
+
+def _dashboard(args: argparse.Namespace) -> None:
+    from snake_ai.dashboard import serve_dashboard
+
+    serve_dashboard(args.root or [Path.cwd()], args.port)
 
 
 def _train(args: argparse.Namespace) -> None:

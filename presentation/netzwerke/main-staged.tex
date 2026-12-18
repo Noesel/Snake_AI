@@ -1,0 +1,179 @@
+% University of Passau / FIM -- editable presentation outline
+% Subject: Policy Gradients & Actor-Critic methods for Snake.
+% Slides 1--33: methodology (roadmap on 4, 19, 27, 30, 33); slide 33: comparison; slide 34: Snake demo results; slide 35: conclusion.
+% Compile: latexmk -lualatex -synctex=1 -outdir=build main.tex
+\documentclass[aspectratio=43,20pt]{beamer}
+\usetheme{PassauFIM}
+\input{outline_macros.tex}
+\input{neat_screenshots.tex}
+\input{reinforce_visuals.tex}
+\input{video_embed.tex}
+% Presenter build (presenter.tex / pdfpc): speaker notes as hidden PDF annotations.
+\ifdefined\FIMpdfpcBuild\input{pdfpc_notes.tex}\fi
+
+% ---- EDIT THESE FIELDS ----
+\title{Policy Gradients \& Actor--Critic Methods}
+\subtitle{Seminar: Reinforcement Learning}
+\author{Sebastian Nössner}
+\institute[University of Passau]{University of Passau}
+\date[Presentation date]{30.11.2026}
+% Optional: replace the title background photo with your own illustration:
+% \FIMCoverPhoto{assets/your-picture.jpg}
+
+\begin{document}
+
+% ========== OPENING: NEAT -> POLICY GRADIENTS ==========
+\section{Opening: NEAT to Policy Gradients}
+
+% Slide 01 | Cover | ~0:15
+% Visible: topic, seminar, speaker, date, original FIM logo.
+\begin{frame}[plain]
+  % Key messages (storyline)
+  \KeyMsg{Bachelor: my hand-coded Snake AI failed}
+  \KeyMsg{Question: which decisions were actually good?}
+  \KeyMsg{Five methods, one Snake game}
+  \titlepage
+  \note{Opening: topic and framing. Personal background (spoken only): first encountered AI as a bachelor's student and tried, unsuccessfully, to build a Snake AI by hand. Keep it brief, then go straight to the NEAT video. Edit the four metadata fields in the preamble.}
+\end{frame}
+
+% Former slides 02--06 (NEAT screenshot walkthrough) were removed on 2026-11-28;
+% the macros \NeatGameFrame / \NeatScreenshotFrame remain in neat_screenshots.tex.
+
+% Slide 02 | Evolution video | ~0:45
+% Local 7-second clip embedded in the PDF; click to play in a compatible viewer.
+\begin{frame}[t]{NEAT: Evolution in Action}
+  % Key messages (storyline)
+  \KeyMsg{NEAT: population, fitness, selection, mutation}
+  \KeyMsg{Survivors fly further each generation}
+  \KeyMsg{Costly: whole game, one number}
+\begin{FIMCanvas}
+  \node[anchor=north west,inner sep=0pt,outer sep=0pt] at (0.70,1.50) {%
+    \FIMEmbeddedVideo[-1]{videos/flappy_bird_NEAT.mp4}{assets/flappy-bird-poster.jpg}{8.6in}%
+  };
+  \node[anchor=west,inner sep=0pt,text=FIMGray,font=\fontsize{11}{14}\selectfont] at (0.70,6.62) {%
+    \href{https://www.youtube.com/watch?v=LqmotYTgK9U}{%
+      Source: Jordi Bonet -- \emph{Flappy Bird NEAT population = 100} (YouTube)}%
+  };
+\end{FIMCanvas}
+\note{Source: Jordi Bonet, Flappy Bird NEAT population = 100, YouTube video LqmotYTgK9U; channel and title supplied in the user's screenshot. Click the play button to show the supplied local 7-second Flappy Bird NEAT clip from its beginning. The video is embedded in the PDF and works offline in compatible viewers. The installed LaTeX Workshop PDF.js supports native embedded video. Repetition depends on the viewer; use the external ffplay loop from videos/README.md if needed. NEAT in a nutshell (former screenshot slides, now spoken): a population of candidate networks plays the game; fitness scores each bird by how far it gets; the best candidates reproduce; mutation and crossover vary weights and topology; repeat over generations. Simplified: no speciation details, no guaranteed improvement. Keywords: population; fitness/survival; selection; variation; generations.}
+\end{frame}
+
+% Slide 03 | Evolutionary search versus policy-gradient parameter updates | ~1:00
+\begin{frame}[t]{From Evolution to Policy Gradients}
+  % Key messages (storyline)
+  \KeyMsg{NEAT: credit to whole networks}
+  \KeyMsg{PG: improve one network directly}
+  \KeyMsg{How do rewards change theta?}
+\begin{FIMCanvas}
+  \fill[FIMAlmostWhite] (0.48,1.47) rectangle (4.83,5.20);
+  \fill[FIMAlmostWhite] (5.17,1.47) rectangle (9.52,5.20);
+  \fill[FIMOrange] (0.48,1.47) rectangle (4.83,2.06);
+  \fill[FIMBlue] (5.17,1.47) rectangle (9.52,2.06);
+  \node[white,font=\bfseries\fontsize{22}{25}\selectfont] at (2.65,1.78) {NEAT};
+  \node[white,font=\bfseries\fontsize{22}{25}\selectfont] at (7.34,1.78) {Policy Gradients};
+  % Text-only bridge after the screenshot sequence; no generated networks.
+  \node[text=FIMDark,align=center,font=\fontsize{18}{22}\selectfont]
+    at (2.65,3.25) {Evaluate $\to$ select $\to$ vary};
+  \node[text=FIMGray,font=\fontsize{15}{18}\selectfont]
+    at (2.65,3.90) {Across generations};
+  \node[text=FIMDark,font=\fontsize{22}{26}\selectfont]
+    at (7.34,3.25) {$\theta\to\theta'$};
+  \node[text=FIMGray,font=\fontsize{15}{18}\selectfont]
+    at (7.34,3.90) {Reward-based gradients};
+\end{FIMCanvas}
+\note{Central contrast: NEAT does optimize weights, but not by differentiation: mutation/crossover/selection change weights and potentially architecture. Policy gradients normally keep architecture fixed and estimate a reward-based gradient for the parameters of a policy. Avoid saying NEAT only samples random networks or never optimizes parameters. Transition: REINFORCE gives a basic answer.}
+\end{frame}
+
+% Slide 04 | Roadmap overview | ~0:30  (macro \RoadmapFrame in outline_macros.tex)
+\RoadmapFrame{0}{% Key messages (storyline)
+\KeyMsg{Sharper credit per decision}
+\KeyMsg{More experience, used more efficiently}
+\KeyMsg{Finale: five methods on Snake}
+\note{NEAT was the opener, not the main subject. Announce the progression: REINFORCE, actor--critic with value and TD error, parallel workers (A2C/A3C), PPO, then the Snake demo and results. The same roadmap returns after each chapter with the next chapter highlighted.}}
+
+% ========== REINFORCE ==========
+\section{REINFORCE}
+
+% Slide 5 | Intuition | ~1:15 (probabilities and rewards illustrative)
+\begin{frame}[t]{REINFORCE: Learning from Returns}
+  % Key messages (storyline)
+  \KeyMsg{Policy = probability per action}
+  \KeyMsg{Snake samples, not always the best}
+  \KeyMsg{Rewards often arrive late}
+  \ReinforceIntuitionVisual
+  \note{The screenshot is the starting state for the five-step illustrative Snake episode in the worked example: the red head faces right; the green food sits roughly three cells right and one up, near the right boundary. Bars Left=40\%, Straight=50\%, Right=10\% are illustrative probabilities, not measured model outputs. The probability bars are a pedagogical snapshot; the detailed model and gradient derivation are deliberately omitted. The highlighted Straight action can be sampled even without receiving a reward immediately. Three Straight moves, one Left to eat the apple, then one Right into the right wall will illustrate both reward-to-go and negative return. The depicted continuation and rewards are fabricated for pedagogy, not an actual recorded run.}
+\end{frame}
+
+% Slides 6--18 | Action-only episode, compact/full updates, focus steps, rewards and duck.
+\input{reinforce_walkthrough.tex}
+
+% ========== ACTOR–CRITIC: VALUE, A2C, A3C ==========
+\section{Actor--Critic: Value, A2C, A3C}
+% Slide 17 | Roadmap: REINFORCE done, next Actor--Critic | ~0:10
+\RoadmapFrame{2}{% Key messages (storyline)
+\KeyMsg{REINFORCE done: +6 for everyone}
+\KeyMsg{New question: better than expected?}
+\KeyMsg{Next: actor-critic}
+\note{Progress check. REINFORCE judges each action by the whole rest of the episode. Next chapter: compare the outcome with an expectation.}}
+
+% Slides 19--25 | Same Snake episode: REINFORCE credit -> critic V(s) -> where V comes from -> TD advantage
+% -> G_t vs A_t -> actor and critic roles with update timing.
+\input{actor_critic.tex}
+
+% Slide 25 | Roadmap: Actor--Critic done, next parallel workers | ~0:10
+\RoadmapFrame{3}{% Key messages (storyline)
+\KeyMsg{Done: sharper credit with a critic}
+\KeyMsg{Problem: one snake learns slowly}
+\KeyMsg{Next: many snakes in parallel}
+\note{Progress check. The learning signal is now sharper; the next chapter is about collecting more experience, not about a better signal.}}
+
+% Slides 27--29 | Parallel workers, synchronous vs asynchronous updates.
+\input{parallel_actor_critic.tex}
+
+% ========== PPO ==========
+\section{PPO}
+% Slide 28 | Roadmap: A2C/A3C done, next PPO | ~0:10
+\RoadmapFrame{4}{% Key messages (storyline)
+\KeyMsg{Done: more experience in parallel}
+\KeyMsg{Experience is expensive}
+\KeyMsg{Next: reuse it, but carefully}
+\note{Progress check. A2C and A3C collect more experience; PPO asks how to use one rollout several times without changing the policy too much.}}
+
+% Slides 30--32 | PPO: experience reuse, probability ratio, clipped objective.
+\input{ppo.tex}
+
+% Slide 31 | Roadmap: PPO done, next comparison and demo | ~0:10
+\RoadmapFrame{5}{% Key messages (storyline)
+\KeyMsg{All methods covered}
+\KeyMsg{Next: watch them play Snake}
+\KeyMsg{Then: results and model setup}
+\note{Progress check: first the Snake demo, then training curves and results, then local awareness, state inputs and networks.}}
+
+% ========== CONCLUSION ==========
+\section{Conclusion}
+% Slide 33 | Snake demo (existing video/live-demo slot).
+\input{snake_demo.tex}
+
+% Slides 34--35 | Training curves, then local-awareness results.
+\input{snake_results.tex}
+
+% Slides 36--38 | Local-awareness screenshot, state inputs, network outputs.
+\input{snake_setup.tex}
+
+% Slide 39 | Thank You / Questions
+\begin{frame}[t]{}
+  % Key messages (storyline)
+  \KeyMsg{Back to: which decisions were good?}
+  \KeyMsg{Each method answers differently}
+  \KeyMsg{Questions}
+\begin{FIMCanvas}
+  \node[text=FIMDark,font=\bfseries\fontsize{42}{50}\selectfont] at (5,3.35) {Thank you!};
+  \node[text=FIMOrange,font=\bfseries\fontsize{27}{32}\selectfont] at (5,4.35) {Questions?};
+\end{FIMCanvas}
+\note{Thank the audience and invite questions.}
+\end{frame}
+
+
+\input{network_slides.tex}
+
+\end{document}

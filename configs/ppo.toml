@@ -9,7 +9,8 @@ algorithm = "ppo"
 total_timesteps = 3000000
 n_envs = 8
 seed = 0
-snapshot_every = 500000  # environment steps
+snapshot_every = 100000  # environment steps
+evaluation_every = 10000 # fixed evaluation games; independent of snapshots
 torch_threads = 4        # part of the 80 % CPU budget
 device = "cpu"           # small MLP: CPU measured faster than CUDA
 

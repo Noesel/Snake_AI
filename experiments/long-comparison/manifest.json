@@ -1,0 +1,146 @@
+[
+  {
+    "method": "a3c",
+    "seed": 0,
+    "config": "experiments/long-comparison/configs/a3c-seed-0.toml",
+    "started": "2026-11-29T17:43:06.703525+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T17:47:53.266915+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "neat",
+    "seed": 0,
+    "config": "experiments/long-comparison/configs/neat-seed-0.toml",
+    "started": "2026-11-29T17:47:53.267419+00:00",
+    "status": "failed",
+    "finished": "2026-11-29T17:47:53.527682+00:00",
+    "exit_code": 1
+  },
+  {
+    "method": "neat",
+    "seed": 0,
+    "config": "experiments/long-comparison/configs/neat-seed-0.toml",
+    "started": "2026-11-29T18:26:03.573525+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T18:33:17.930400+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "a2c",
+    "seed": 0,
+    "config": "experiments/long-comparison/configs/a2c-seed-0.toml",
+    "started": "2026-11-29T18:33:17.930681+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T18:43:25.360485+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "ppo",
+    "seed": 0,
+    "config": "experiments/long-comparison/configs/ppo-seed-0.toml",
+    "started": "2026-11-29T18:43:25.360811+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T18:56:56.772537+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "reinforce",
+    "seed": 0,
+    "config": "experiments/long-comparison/configs/reinforce-seed-0.toml",
+    "started": "2026-11-29T18:56:56.772883+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:06:12.194217+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "a3c",
+    "seed": 1,
+    "config": "experiments/long-comparison/configs/a3c-seed-1.toml",
+    "started": "2026-11-29T19:06:12.194502+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:11:08.478150+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "neat",
+    "seed": 1,
+    "config": "experiments/long-comparison/configs/neat-seed-1.toml",
+    "started": "2026-11-29T19:11:08.478431+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:16:57.532777+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "a2c",
+    "seed": 1,
+    "config": "experiments/long-comparison/configs/a2c-seed-1.toml",
+    "started": "2026-11-29T19:16:57.533057+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:27:09.787814+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "ppo",
+    "seed": 1,
+    "config": "experiments/long-comparison/configs/ppo-seed-1.toml",
+    "started": "2026-11-29T19:27:09.788083+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:40:04.658333+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "reinforce",
+    "seed": 1,
+    "config": "experiments/long-comparison/configs/reinforce-seed-1.toml",
+    "started": "2026-11-29T19:40:04.658630+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:49:23.199771+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "a3c",
+    "seed": 2,
+    "config": "experiments/long-comparison/configs/a3c-seed-2.toml",
+    "started": "2026-11-29T19:49:23.200069+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T19:54:09.511066+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "neat",
+    "seed": 2,
+    "config": "experiments/long-comparison/configs/neat-seed-2.toml",
+    "started": "2026-11-29T19:54:09.511356+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T20:06:02.027076+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "a2c",
+    "seed": 2,
+    "config": "experiments/long-comparison/configs/a2c-seed-2.toml",
+    "started": "2026-11-29T20:06:02.027346+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T20:11:27.645848+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "ppo",
+    "seed": 2,
+    "config": "experiments/long-comparison/configs/ppo-seed-2.toml",
+    "started": "2026-11-29T20:11:27.646118+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T20:20:13.857411+00:00",
+    "exit_code": 0
+  },
+  {
+    "method": "reinforce",
+    "seed": 2,
+    "config": "experiments/long-comparison/configs/reinforce-seed-2.toml",
+    "started": "2026-11-29T20:20:13.857689+00:00",
+    "status": "completed",
+    "finished": "2026-11-29T20:27:37.395620+00:00",
+    "exit_code": 0
+  }
+]

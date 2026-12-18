@@ -9,5 +9,5 @@ neat_config = "configs/neat.ini"
 generations = 300
 episodes = 5             # training games per genome, new seeds every generation
 seed = 0
-snapshot_every = 25      # generations
+snapshot_every = 5       # generations
 workers = 24             # processes; part of the 80 % CPU budget

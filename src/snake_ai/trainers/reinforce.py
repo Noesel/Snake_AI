@@ -7,6 +7,7 @@ standardized per batch, which acts as a constant baseline; there is no learned
 value function (that is what distinguishes it from the actor-critic methods).
 """
 
+import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Self
@@ -36,6 +37,7 @@ class ReinforceSettings:
     episodes_per_update: int = 16
     seed: int = 0
     snapshot_every: int = 500_000
+    evaluation_every: int = 10_000
     torch_threads: int = 4
     learning_rate: float = 0.001
     gamma: float = 0.99
@@ -44,7 +46,13 @@ class ReinforceSettings:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "hidden_sizes", tuple(self.hidden_sizes))
-        for name in ("total_timesteps", "episodes_per_update", "snapshot_every", "torch_threads"):
+        for name in (
+            "total_timesteps",
+            "episodes_per_update",
+            "snapshot_every",
+            "evaluation_every",
+            "torch_threads",
+        ):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be positive")
         if not 0 < self.gamma <= 1:
@@ -61,6 +69,8 @@ class _Episode:
     log_probs: list[torch.Tensor]
     entropies: list[torch.Tensor]
     rewards: list[float]
+    score: int = 0
+    end_reason: str | None = None
 
 
 class ReinforceTrainer:
@@ -73,6 +83,7 @@ class ReinforceTrainer:
         run: RunDirectory,
     ) -> None:
         self._settings = settings
+        self._run = run
         self._env_settings = env_settings
         self._game_config = game_config
         self._recorder = SnapshotRecorder(
@@ -106,18 +117,44 @@ class ReinforceTrainer:
         optimizer = torch.optim.Adam(network.parameters(), lr=settings.learning_rate)
 
         every = settings.snapshot_every
-        steps, last_snapshot = 0, -1
+        steps, last_snapshot, last_evaluation = 0, -1, -1
         last_batch: dict[str, float | None] = {}
         while True:
             # One snapshot per crossed threshold, even if a batch skips several.
-            if last_snapshot < 0 or steps // every > last_snapshot // every:
-                self._snapshot(network, architecture, steps, last_batch)
-                last_snapshot = steps
+            save = (
+                last_snapshot < 0
+                or steps // every > last_snapshot // every
+                or steps >= settings.total_timesteps
+            )
+            evaluate_now = (
+                last_evaluation < 0
+                or steps // settings.evaluation_every > last_evaluation // settings.evaluation_every
+            )
+            if save or evaluate_now:
+                self._snapshot(network, architecture, steps, last_batch, save=save)
+                last_evaluation = steps
+                if save:
+                    last_snapshot = steps
             if steps >= settings.total_timesteps:
                 break
             episodes = self._collect(envs, network)
             last_batch = self._update(episodes, optimizer)
             steps += sum(len(episode.rewards) for episode in episodes)
+            with (self._run.path / "training.jsonl").open("a", encoding="utf-8") as handle:
+                for episode in episodes:
+                    handle.write(
+                        json.dumps(
+                            {
+                                "progress": steps,
+                                "unit": UNIT,
+                                "score": episode.score,
+                                "steps": len(episode.rewards),
+                                "reward": sum(episode.rewards),
+                                "end_reason": episode.end_reason,
+                            }
+                        )
+                        + "\n"
+                    )
         if steps != last_snapshot:
             self._snapshot(network, architecture, steps, last_batch)
 
@@ -134,7 +171,7 @@ class ReinforceTrainer:
             entropies = distribution.entropy()
             still_active = []
             for position, index in enumerate(active):
-                observation, reward, terminated, truncated, _ = envs[index].step(
+                observation, reward, terminated, truncated, info = envs[index].step(
                     int(actions[position])
                 )
                 episode = episodes[index]
@@ -144,6 +181,9 @@ class ReinforceTrainer:
                 observations[index] = observation
                 if not (terminated or truncated):
                     still_active.append(index)
+                else:
+                    episode.score = info["score"]
+                    episode.end_reason = info["end_reason"] or "truncated"
             active = still_active
         return episodes
 
@@ -177,12 +217,14 @@ class ReinforceTrainer:
         architecture: Architecture,
         steps: int,
         train_metrics: dict[str, float | None],
+        *,
+        save: bool = True,
     ) -> None:
         network.eval()
         self._recorder.record(
             steps,
             TorchPolicy(network),
-            lambda directory: save_network(directory, network, architecture),
+            (lambda directory: save_network(directory, network, architecture)) if save else None,
             **train_metrics,
         )
         network.train()

@@ -6,6 +6,7 @@ generation play the same games; every generation draws new games, which keeps
 evolution from overfitting a fixed seed set.
 """
 
+import json
 import logging
 import pickle
 import random
@@ -37,11 +38,15 @@ class NeatSettings:
     seed: int = 0
     snapshot_every: int = 25
     workers: int = 24
+    backend: str = "cpu"
+    gpu_batch_size: int = 1024
 
     def __post_init__(self) -> None:
-        for name in ("generations", "episodes", "snapshot_every", "workers"):
+        for name in ("generations", "episodes", "snapshot_every", "workers", "gpu_batch_size"):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be positive")
+        if self.backend not in ("cpu", "cuda"):
+            raise ValueError("backend must be cpu or cuda")
 
     @classmethod
     def load(cls, path: Path) -> tuple[Self, EnvSettings]:
@@ -64,6 +69,7 @@ class _GenomeResult:
     fitness: float
     scores: tuple[int, ...]
     steps: int
+    games: tuple[tuple[int, int, float, str, int], ...]
 
 
 def play_genome(
@@ -78,6 +84,7 @@ def play_genome(
     game = SnakeGame(game_config)
     encoder = ObservationEncoder(game_config, local_awareness=env_settings.local_awareness)
     totals, scores, steps = [], [], 0
+    games = []
     for seed in seeds:
         state = game.reset(seed)
         total = 0.0
@@ -87,7 +94,16 @@ def play_genome(
         totals.append(total)
         scores.append(state.score)
         steps += state.steps
-    return _GenomeResult(sum(totals) / len(totals), tuple(scores), steps)
+        games.append(
+            (
+                state.score,
+                state.steps,
+                total,
+                state.end_reason.value if state.end_reason else "truncated",
+                seed,
+            )
+        )
+    return _GenomeResult(sum(totals) / len(totals), tuple(scores), steps, tuple(games))
 
 
 _worker_context: tuple[neat.Config, GameConfig, EnvSettings] | None = None
@@ -115,6 +131,8 @@ class NeatTrainer:
         run: RunDirectory,
     ) -> None:
         self._settings = settings
+        self._run = run
+        self._generation = 0
         self._env_settings = env_settings
         self._game_config = game_config
         self._recorder = SnapshotRecorder(
@@ -149,28 +167,79 @@ class NeatTrainer:
         population = neat.Population(self._neat_config, seed=settings.seed)
         reporter = _SnapshotReporter(self.snapshot, population, settings)
         population.add_reporter(reporter)
-        with ProcessPoolExecutor(
-            max_workers=settings.workers,
-            initializer=_init_worker,
-            initargs=(self._neat_config, self._game_config, self._env_settings),
-        ) as pool:
-            self._pool = pool
+        if settings.backend == "cuda":
+            import torch
+
+            if not torch.cuda.is_available():
+                raise RuntimeError("NEAT CUDA backend requested, but CUDA is unavailable")
             population.run(self._evaluate_generation, settings.generations)
+        else:
+            with ProcessPoolExecutor(
+                max_workers=settings.workers,
+                initializer=_init_worker,
+                initargs=(self._neat_config, self._game_config, self._env_settings),
+            ) as pool:
+                self._pool = pool
+                population.run(self._evaluate_generation, settings.generations)
 
     def _evaluate_generation(
         self, genomes: list[tuple[int, neat.DefaultGenome]], config: neat.Config
     ) -> None:
         seeds = tuple(self._seed_stream.randrange(2**63) for _ in range(self._settings.episodes))
         tasks = [(genome_id, genome, seeds) for genome_id, genome in genomes]
-        if self._pool is None:
-            raise RuntimeError("evaluation runs only inside train()")
-        chunk = max(1, len(tasks) // (self._settings.workers * 4))
-        results = dict(self._pool.map(_play_task, tasks, chunksize=chunk))
+        if self._settings.backend == "cuda":
+            from snake_ai.trainers.gpu_neat import evaluate_genomes
+
+            results = {}
+            size = self._settings.gpu_batch_size
+            for start in range(0, len(genomes), size):
+                batch = genomes[start : start + size]
+                games_by_genome = evaluate_genomes(
+                    [genome for _, genome in batch],
+                    config,
+                    self._game_config,
+                    self._env_settings,
+                    seeds,
+                )
+                for (genome_id, _), games in zip(batch, games_by_genome, strict=True):
+                    results[genome_id] = _GenomeResult(
+                        sum(g[2] for g in games) / len(games),
+                        tuple(g[0] for g in games),
+                        sum(g[1] for g in games),
+                        games,
+                    )
+        else:
+            if self._pool is None:
+                raise RuntimeError("evaluation runs only inside train()")
+            chunk = max(1, len(tasks) // (self._settings.workers * 4))
+            results = dict(self._pool.map(_play_task, tasks, chunksize=chunk))
         for genome_id, genome in genomes:
             genome.fitness = results[genome_id].fitness
         self._last_results = results
+        with (self._run.path / "training.jsonl").open("a", encoding="utf-8") as handle:
+            for genome_id, result in results.items():
+                for score, steps, reward, reason, seed in result.games:
+                    handle.write(
+                        json.dumps(
+                            {
+                                "progress": self._generation,
+                                "unit": UNIT,
+                                "genome": genome_id,
+                                "seed": seed,
+                                "score": score,
+                                "steps": steps,
+                                "reward": reward,
+                                "end_reason": reason,
+                                "fitness": result.fitness,
+                            }
+                        )
+                        + "\n"
+                    )
+        self._generation += 1
 
-    def snapshot(self, generation: int, best: neat.DefaultGenome, species: int) -> None:
+    def snapshot(
+        self, generation: int, best: neat.DefaultGenome, species: int, save_model: bool = True
+    ) -> None:
         results = self._last_results.values()
         scores = [score for result in results for score in result.scores]
         config = self._neat_config
@@ -182,7 +251,7 @@ class NeatTrainer:
         self._recorder.record(
             generation,
             NeatPolicy(best, config),
-            save,
+            save if save_model else None,
             best_fitness=best.fitness,
             mean_fitness=float(np.mean([result.fitness for result in results])),
             train_mean_score=float(np.mean(scores)),
@@ -193,11 +262,11 @@ class NeatTrainer:
 
 
 class _SnapshotReporter(neat.reporting.BaseReporter):
-    """Snapshot the generation's best genome at generation 0, every N and last."""
+    """Evaluate each generation and save genomes periodically and at the end."""
 
     def __init__(
         self,
-        snapshot: Callable[[int, neat.DefaultGenome, int], None],
+        snapshot: Callable[[int, neat.DefaultGenome, int, bool], None],
         population: neat.Population,
         settings: NeatSettings,
     ) -> None:
@@ -210,10 +279,8 @@ class _SnapshotReporter(neat.reporting.BaseReporter):
     ) -> None:
         generation = self._population.generation
         last = generation == self._settings.generations - 1
-        if generation % self._settings.snapshot_every == 0 or last:
-            self._snapshot(generation, best_genome, len(species.species))
-        else:
-            logger.debug("generation %d best fitness %.2f", generation, best_genome.fitness)
+        save = generation % self._settings.snapshot_every == 0 or last
+        self._snapshot(generation, best_genome, len(species.species), save)
 
 
 def load_neat_config(path: Path) -> neat.Config:

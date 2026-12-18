@@ -154,10 +154,10 @@ def _git_dirty() -> bool | None:
 
 
 class SnapshotRecorder:
-    """Shared snapshot routine: files, metadata, evaluation, metrics, log line.
+    """Record comparable evaluations and optionally save a model snapshot.
 
-    Every trainer saves its own model format through ``save``; everything else
-    is identical across methods so their metrics stay comparable.
+    Every trainer saves its own model format through ``save``; evaluation games
+    and summaries are recorded at each measurement, even without a snapshot.
     """
 
     def __init__(
@@ -198,22 +198,28 @@ class SnapshotRecorder:
         self,
         progress: int,
         policy: Policy,
-        save: Callable[[Path], None],
+        save: Callable[[Path], None] | None,
         **train_metrics: float | None,
     ) -> EvaluationSummary:
-        directory = self._run.snapshot_dir(progress, self._unit)
-        save(directory)
-        SnapshotMeta.describe(
-            method=self._method,
-            run=self._run.name,
-            progress=progress,
-            unit=self._unit,
-            seed=self._seed,
-            game_config=self._game_config,
-            local_awareness=self._env_settings.local_awareness,
-        ).save(directory)
+        if save is not None:
+            directory = self._run.snapshot_dir(progress, self._unit)
+            save(directory)
+            SnapshotMeta.describe(
+                method=self._method,
+                run=self._run.name,
+                progress=progress,
+                unit=self._unit,
+                seed=self._seed,
+                game_config=self._game_config,
+                local_awareness=self._env_settings.local_awareness,
+            ).save(directory)
         summary = evaluate(policy, self._game_config, self._env_settings, self._evaluation)
         evaluation = summary.to_dict()
+        with (self._run.path / "evaluation-games.jsonl").open("a", encoding="utf-8") as handle:
+            for episode in summary.episodes:
+                handle.write(
+                    json.dumps({"progress": progress, "unit": self._unit, **asdict(episode)}) + "\n"
+                )
         self._run.append_metrics(
             {
                 "progress": progress,

@@ -91,7 +91,9 @@ um die Reihenfolge zu bestimmen.
 
 - `config.json`: effektive Konfiguration (Spiel, Beobachtung, Training, Bewertung)
 - `versions.json`: Python, Bibliotheken, Simulations- und Beobachtungsversion, Git-Commit
-- `metrics.jsonl`: eine Zeile pro Snapshot mit Trainings- und Bewertungskennzahlen
+- `metrics.jsonl`: Bewertungen und Trainingskennzahlen zu regelmäßigen Messpunkten
+- `training.jsonl`: jedes abgeschlossene Trainingsspiel; A3C speichert je Worker eine Datei
+- `evaluation-games.jsonl`: jedes einzelne Spiel der festen Bewertungen
 - `snapshots/<einheit>_<fortschritt>/`: Modell und `meta.json`
 
 Fortschritt zählt bei RL in Environment Steps und bei NEAT in Generationen.
@@ -133,3 +135,49 @@ uv run pytest
 
 Die Tests prüfen gezielt Spielregeln, das Beobachtungsformat und für jeden
 Trainer die Kette Training → Snapshot → Laden → Bewertung.
+
+### Ergebnisse im Dashboard ansehen
+
+```bash
+uv run snake-ai dashboard
+```
+
+Im Browser `http://127.0.0.1:8765` öffnen. Das Dashboard durchsucht das
+Projektverzeichnis nach gespeicherten `metrics.jsonl`-Dateien. Links können
+beliebige Läufe ausgewählt und nach Verfahren und Nahbereich gefiltert werden;
+„Neueste je Verfahren“ wählt den jeweils neuesten gefundenen Lauf. Kennzahl und
+X-Achse lassen sich im Diagramm ändern. Die Tabelle zeigt alle Bewertungspunkte oder den besten gespeicherten
+Modellstand (nach durchschnittlichem Bewertungsscore) beziehungsweise den
+letzten gespeicherten Modellstand je ausgewähltem Lauf. Ein Klick auf eine Zeile zeigt Kennzahlen, einzelne Bewertungsspiele und
+die Konfiguration. Die aktuell angezeigte Zusammenfassung beziehungsweise Seite kann als CSV exportiert werden. „Aktualisieren“
+liest die Daten erneut ein, auch während eines Trainings. Diagramme lassen sich
+zoomen und verschieben; ein Hinweis am Punkt zeigt Lauf, Fortschritt und Wert.
+
+NEAT-Generationen und RL-Umgebungsschritte erscheinen auf getrennten
+Diagrammen. Vergleiche nur Läufe mit passenden Spiel- und
+Bewertungsbedingungen. Angezeigt werden gespeicherte Messwerte; separate
+Auswertungen, die nicht in den Laufdateien gespeichert wurden, fehlen.
+Das Dashboard spielt die Modelle nicht selbst ab; dafür gibt es `demo` und
+`watch`. Mit Strg+C wird der lokale Server beendet.
+
+Andere Verzeichnisse können explizit angegeben werden (mehrfach möglich):
+
+```bash
+uv run snake-ai dashboard --root runs --root experiments --port 8765
+```
+
+Trainingsspiele werden einzeln in `training.jsonl` (bei A3C pro Worker)
+gespeichert: Score, Schritte, Reward und Endgrund. Das Dashboard kann diese
+Einzelwerte oder Mittelwerte über 20, 100 oder 500 Spiele anzeigen. Einzelwerte
+werden seitenweise mit jeweils 5.000 Spielen pro Lauf geladen. Bei NEAT
+werden zusätzlich Generation, Genom und Spiel-Seed gespeichert. Die X-Achse
+zeigt bei NEAT die Generation; viele Spiele derselben Generation haben daher
+denselben X-Wert. Die gespeicherten Rohdaten bleiben unverändert.
+
+Daneben werden Modelle separat bewertet: alle 10.000 Umgebungsschritte
+beziehungsweise nach jeder NEAT-Generation auf den festen Bewertungsspielen.
+Modell-Snapshots werden seltener gespeichert (`snapshot_every`); ein besonders
+guter Bewertungspunkt muss daher nicht als abspielbares Modell vorliegen.
+Für Trainingsspiele und Bewertungen gelten unterschiedliche Bedingungen;
+sie sollten nicht als gleichartige Messwerte interpretiert werden.
+Bestehende Läufe enthalten keine nachträglich erfundenen Einzelspiele.
